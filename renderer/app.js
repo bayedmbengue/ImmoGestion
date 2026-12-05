@@ -5667,93 +5667,103 @@ function exportAmortPDF(){
 function exportRapPDF(){
   logAction('PRINT','Rapport PDF',document.getElementById('rap-title')?document.getElementById('rap-title').textContent:'rapport');
   const title=document.getElementById('rap-title').textContent;
-  const rawBody=document.getElementById('rap-body').innerHTML;
-  const entete=buildEnteteHTML();
+  const liveBody=document.getElementById('rap-body');
   const date=new Date().toLocaleDateString('fr-FR',{day:'2-digit',month:'long',year:'numeric'});
   const win=window.open('','_blank');
   if(!win){toast('Autorisez les popups pour exporter en PDF','e');return;}
 
-  // Neutraliser les styles "écran" : table-layout:fixed, min-width, classes de troncature
-  const body=rawBody
-    .replace(/table-layout:fixed;?/g,'table-layout:auto;')
-    .replace(/min-width:\d+px;?/g,'')
-    .replace(/class="rap-tw"/g,'class="print-tw"')
-    .replace(/class="tw"/g,'class="print-tw"')
-    .replace(/table-layout:\s*fixed;?/g,'')
-    .replace(/min-width:\s*\d+px;?/g,'')
-    .replace(/overflow-x:\s*auto;?/g,'')
-    .replace(/<colgroup>[\s\S]*?<\/colgroup>/g,'')
-    .replace(/<span class="rz"><\/span>/g,'')
-    .replace(/<div class="rz-bar">[\s\S]*?<\/div>/g,'');
+  // ── 1. Charte graphique : on reprend les couleurs réelles de l'application (vert / noir) ──
+  const cs=getComputedStyle(document.documentElement);
+  const VARS=['--bg','--surface','--surface2','--surface3','--text','--text2','--text3','--border','--border2',
+    '--blue','--blue-light','--blue-dark','--blue-mid','--green','--green-light','--red','--red-light',
+    '--amber','--amber-light','--purple','--purple-light','--info','--info-light','--r','--rl'];
+  const rootVars=VARS.map(v=>{const val=cs.getPropertyValue(v).trim();return val?`${v}:${val};`:'';}).join('')
+    +"--f:'Inter','Segoe UI',Arial,sans-serif;--m:'Inter','Segoe UI',Arial,sans-serif;";
+
+  // ── 2. Largeurs de colonnes : on reprend les ajustements faits à l'écran ──
+  // Les largeurs (en px) de chaque colonne sont converties en pourcentages,
+  // pour garder les mêmes proportions tout en tenant sur la page A4 paysage.
+  const liveTables=[...liveBody.querySelectorAll('table')];
+  const widthsByTable=liveTables.map(t=>{
+    const cols=[...t.querySelectorAll(':scope > colgroup > col')];
+    if(!cols.length) return null;
+    const px=cols.map(c=>parseFloat(c.style.width)||parseFloat(c.dataset.def)||0);
+    const total=px.reduce((a,b)=>a+b,0);
+    if(!total||px.some(w=>!w)) return null;
+    return px.map(w=>(w/total*100).toFixed(2)+'%');
+  });
+
+  const clone=liveBody.cloneNode(true);
+  clone.querySelectorAll('.rz-bar,.rz,button,.btn').forEach(el=>el.remove());
+  clone.querySelectorAll('[onclick]').forEach(el=>el.removeAttribute('onclick'));
+  clone.querySelectorAll('.rap-tw,.tw').forEach(el=>{el.classList.remove('rap-tw','tw');el.classList.add('print-tw');el.style.overflowX='';});
+  [...clone.querySelectorAll('table')].forEach((t,i)=>{
+    t.style.minWidth='';t.style.width='100%';
+    const widths=widthsByTable[i];
+    const cg=t.querySelector(':scope > colgroup');
+    if(widths&&cg){
+      [...cg.querySelectorAll('col')].forEach((c,j)=>{c.style.width=widths[j];});
+      t.style.tableLayout='fixed';
+      t.classList.add('fixed-cols');
+      t.querySelectorAll('th,td').forEach(cell=>{cell.style.width='';cell.style.minWidth='';cell.style.maxWidth='';});
+    } else {
+      if(cg) cg.remove();
+      t.style.tableLayout='auto';
+    }
+  });
+
+  const enteteEl=document.getElementById('rap-entete');
+  const entete=(enteteEl&&enteteEl.style.display!=='none')?enteteEl.innerHTML:'';
 
   win.document.write(`<!DOCTYPE html><html lang="fr"><head>
   <meta charset="UTF-8">
-  <title>${title}</title>
+  <title>${escapeHtml(title)}</title>
   <style>
+    :root{${rootVars}}
     @page{size:A4 landscape;margin:10mm 12mm}
     *{box-sizing:border-box;margin:0;padding:0}
-    body{font-family:'Helvetica Neue',Arial,sans-serif;font-size:9.5px;color:#1a1a2e;background:#fff}
-    /* ── En-tête ── */
-    .page-header{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:10px;padding-bottom:8px;border-bottom:2px solid #1A5FB4}
-    .page-header h1{font-size:13px;color:#1A5FB4;font-weight:700}
-    .page-header .date{font-size:9px;color:#666;margin-top:3px}
-    .entete{margin-bottom:10px;padding-bottom:8px;border-bottom:1px solid #E5E7EB}
-    .entete .org{font-size:13px;font-weight:700;color:#1A5FB4}
-    .entete .info{font-size:9px;color:#6B7280;margin-top:2px}
-    /* ── Tableau flexible ── */
+    body{font-family:var(--f);font-size:9.5px;color:var(--text);background:#fff}
+    /* ── En-tête de l'entité (logo, raison sociale) ── */
+    .entete{margin-bottom:8px}
+    .entete img{max-height:56px!important}
+    /* ── Titre de l'état ── */
+    .page-header{display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:10px;padding-bottom:6px;border-bottom:2px solid var(--blue)}
+    .page-header h1{font-size:14px;color:var(--text);font-weight:700}
+    .page-header h1::before{content:'';display:inline-block;width:4px;height:13px;background:var(--blue);margin-right:7px;vertical-align:-2px;border-radius:2px}
+    .page-header .date{font-size:9px;color:var(--text2)}
+    /* ── Tableaux ── */
     .print-tw{overflow:visible!important;width:100%}
-    table{width:100%;border-collapse:collapse;table-layout:auto!important;margin-bottom:12px}
-    col,th,td{max-width:none!important;min-width:0!important}
-    /* colonnes clés */
-    th:nth-child(1),td:nth-child(1){width:14%;word-break:break-all;max-width:130px}
-    th:nth-child(2),td:nth-child(2){width:auto}
-    /* Header */
+    table{width:100%;border-collapse:collapse;margin-bottom:12px}
     thead th{
-      background:#EBF4FF;color:#1A5FB4;
+      background:var(--blue-dark);color:#fff;
       padding:5px 6px;font-size:8.5px;font-weight:700;
       text-transform:uppercase;letter-spacing:.04em;
-      text-align:left;border-bottom:2px solid #1A5FB4;
-      white-space:nowrap
+      text-align:left;border:none;white-space:nowrap
     }
-    thead th:not(:nth-child(1)):not(:nth-child(2)){text-align:right}
-    /* Cellules */
+    table.fixed-cols thead th{white-space:normal;overflow-wrap:anywhere}
     tbody td{
-      padding:4px 6px;border-bottom:1px solid #E8EDF5;
-      font-size:9px;vertical-align:top;
-      word-break:break-word;overflow-wrap:anywhere
+      padding:4px 6px;border-bottom:1px solid var(--border);
+      font-size:9px;vertical-align:top;color:var(--text);
+      overflow-wrap:anywhere
     }
-    tbody td:not(:nth-child(1)):not(:nth-child(2)){text-align:right;font-family:'Courier New',monospace;word-break:normal}
-    /* Alternance */
-    tbody tr:nth-child(even) td{background:#FAFBFF}
-    /* Sous-totaux catégorie */
-    tbody tr[style*="background:var(--surface2)"] td,
-    tbody tr[style*="surface2"] td,
-    tbody tr.subtotal td{background:#F0F5FF!important;font-weight:600;font-size:9px;color:#374151}
+    table.fixed-cols td{overflow:hidden}
+    tbody tr:nth-child(even) td{background:#F8FBFA}
+    /* Sous-totaux */
+    tbody tr[style*="surface2"] td{background:var(--surface2)!important;font-weight:600;color:var(--text)!important;border-bottom:1px solid var(--surface3)}
     /* Totaux */
-    tfoot td{padding:5px 6px;font-weight:700;background:#EBF4FF;color:#1A5FB4;font-size:9.5px;border-top:2px solid #1A5FB4}
-    tfoot td:not(:first-child){text-align:right;font-family:'Courier New',monospace}
-    /* Badges et codes */
+    tfoot tr{background:none!important;color:var(--text)!important}
+    tfoot td{padding:6px;font-weight:700;background:var(--blue-light)!important;color:var(--text)!important;font-size:9.5px;border-top:2px solid var(--blue);border-bottom:2px solid var(--blue)}
+    /* Codes, badges et textes tronqués à l'écran : affichés en entier */
     .badge,.tc,.tc-sm,.tc-lg,.tc-xs,.tc-md{
-      display:inline!important;
-      overflow:visible!important;
-      text-overflow:clip!important;
-      white-space:normal!important;
-      max-width:none!important;
-      font-size:8.5px;
-      background:#EBF4FF;color:#1A5FB4;
-      padding:1px 4px;border-radius:6px;font-weight:500
+      display:inline!important;overflow:visible!important;text-overflow:clip!important;
+      white-space:normal!important;max-width:none!important
     }
-    code{font-family:'Courier New',monospace;background:#F3F4F6;padding:1px 3px;border-radius:2px;font-size:8.5px;color:#1A5FB4;word-break:break-all}
-    /* styles inline var() → couleurs réelles */
-    [style*="color:var(--red)"]{color:#991B1B!important}
-    [style*="color:var(--green)"]{color:#166534!important}
-    [style*="color:var(--blue)"]{color:#1A5FB4!important}
-    [style*="color:var(--amber)"]{color:#92400E!important}
-    [style*="background:var(--surface2)"],[style*="background:var(--blue-light)"]{background:#EBF4FF!important}
-    /* No-trunc override */
+    .badge{font-size:8.5px;background:var(--surface2)!important;color:var(--text)!important;padding:1px 4px;border-radius:6px;font-weight:500}
+    code{font-family:var(--m);font-size:8.5px!important;color:var(--blue-dark)!important;font-weight:600;word-break:break-all}
+    td[style*="font-family"],tfoot td{font-variant-numeric:tabular-nums}
+    /* Orange hors charte : remplacé par le noir de la charte */
+    [style*="color:var(--amber)"]{color:var(--text)!important}
     .no-trunc{max-width:none!important}
-    /* Cacher les boutons d'action */
-    button,.btn{display:none!important}
     @media print{
       body{-webkit-print-color-adjust:exact;print-color-adjust:exact}
       thead{display:table-header-group}
@@ -5762,11 +5772,11 @@ function exportRapPDF(){
     }
   </style>
   </head><body>
-  ${entete?`<div class="entete"><span class="org">${(DB?.params?.entite?.rs)||''}</span><div class="info">${[(DB?.params?.entite?.adresse||''),(DB?.params?.entite?.tel||''),(DB?.params?.entite?.ninea?'NINEA : '+(DB?.params?.entite?.ninea):'')].filter(Boolean).join(' | ')}</div></div>`:''}
+  ${entete?`<div class="entete">${entete}</div>`:''}
   <div class="page-header">
-    <div><h1>${title}</h1><div class="date">Édité le ${date}</div></div>
+    <h1>${escapeHtml(title)}</h1><div class="date">Édité le ${date}</div>
   </div>
-  ${body}
+  ${clone.innerHTML}
   <scr`+`ipt>setTimeout(()=>{window.print();},500);<\/script>
   </body></html>`);
   win.document.close();
