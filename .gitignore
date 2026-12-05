@@ -1,0 +1,18 @@
+# Dependances (se reinstallent avec npm install)
+node_modules/
+
+# Application compilee (se regenere avec npm run dist)
+dist/
+out/
+release/
+
+# Fichiers sensibles (mots de passe, connexions)
+.env
+.env.*
+
+# Fichiers systeme et journaux
+Thumbs.db
+desktop.ini
+.DS_Store
+*.log
+npm-debug.log*
