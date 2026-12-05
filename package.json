@@ -1,0 +1,48 @@
+{
+  "name": "immogestion-desktop",
+  "productName": "ImmoGestion",
+  "version": "2.0.0",
+  "description": "ImmoGestion — Gestion des immobilisations (SYSCOHADA), application de bureau avec SQL Server",
+  "main": "main.js",
+  "author": "ImmoGestion",
+  "license": "UNLICENSED",
+  "private": true,
+  "scripts": {
+    "start": "node scripts/run-electron.js",
+    "test": "node --test \"test/*.test.js\"",
+    "import-backup": "node scripts/import-backup.js",
+    "dist": "electron-builder --win nsis --x64"
+  },
+  "dependencies": {
+    "mssql": "^12.2.0"
+  },
+  "devDependencies": {
+    "@fontsource/inter": "^5.3.0",
+    "chart.js": "^4.6.1",
+    "electron": "^45.3.3",
+    "electron-builder": "^26.0.0",
+    "qrcode-generator": "^2.0.4"
+  },
+  "build": {
+    "appId": "sn.immogestion.desktop",
+    "productName": "ImmoGestion",
+    "files": [
+      "main.js",
+      "preload.js",
+      "src/**/*",
+      "renderer/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "language": "1036"
+    }
+  }
+}
